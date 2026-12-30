@@ -89,7 +89,8 @@ public class AppKit {
             deleteRecursively(dest);
             Files.createDirectories(dest);
             String html = Files.readString(src, StandardCharsets.UTF_8);
-            String out = encrypt ? lockedPage(html, title, color) : injectAppMeta(html, title, color);
+            String out = encrypt ? lockedPage(html, app, opt.containsKey("own-password"), title, color)
+                    : injectAppMeta(html, title, color);
             Files.writeString(dest.resolve("index.html"), out, StandardCharsets.UTF_8);
         } else {
             fail("找不到來源：" + src);
@@ -111,8 +112,18 @@ public class AppKit {
 
     // ------------------------------------------------------------------ 加密
 
-    private static String lockedPage(String html, String title, String color) throws Exception {
-        char[] password = loadPassword();
+    private static String lockedPage(String html, String app, boolean requireOwnPassword,
+                                     String title, String color) throws Exception {
+        Path appPasswordFile = CONFIG_DIR.resolve("passwords").resolve(app);
+        boolean ownPassword = Files.isRegularFile(appPasswordFile);
+        if (requireOwnPassword && !ownPassword) {
+            fail("指定了 --own-password，但找不到 " + appPasswordFile + "（請建立並只放一行密碼，至少 "
+                    + MIN_PASSWORD_LENGTH + " 個字元）");
+        }
+        char[] password = ownPassword ? readPassword(appPasswordFile) : loadPassword();
+        if (ownPassword) {
+            System.out.println("使用這個 App 專屬的密碼：" + appPasswordFile);
+        }
         byte[] salt = loadOrCreateSalt();
         byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                 .generateSecret(new PBEKeySpec(password, salt, PBKDF2_ITERATIONS, 256)).getEncoded();
@@ -127,6 +138,8 @@ public class AppKit {
                 .replace("%TITLE%", escapeHtml(title))
                 .replace("%APP_META%", appMeta(title, color))
                 .replace("%COLOR%", color)
+                // 專屬密碼的 App 另存一把「記住我」的金鑰，才不會蓋掉共用密碼的那把
+                .replace("%STORE_SUFFIX%", ownPassword ? ":" + app : "")
                 .replace("%SALT%", b64.encodeToString(salt))
                 .replace("%IV%", b64.encodeToString(iv))
                 .replace("%ITER%", String.valueOf(PBKDF2_ITERATIONS))
@@ -142,6 +155,14 @@ public class AppKit {
             }
             pw = Files.readString(file, StandardCharsets.UTF_8).strip();
         }
+        return checkLength(pw);
+    }
+
+    private static char[] readPassword(Path file) throws IOException {
+        return checkLength(Files.readString(file, StandardCharsets.UTF_8).strip());
+    }
+
+    private static char[] checkLength(String pw) {
         if (pw.length() < MIN_PASSWORD_LENGTH) {
             fail("密碼太短，至少要 " + MIN_PASSWORD_LENGTH + " 個字元");
         }
@@ -278,7 +299,7 @@ public class AppKit {
                 fail("無法解析參數：" + args[i]);
             }
             String k = args[i].substring(2);
-            if (k.equals("encrypt")) {
+            if (k.equals("encrypt") || k.equals("own-password")) {
                 opt.put(k, "true");
             } else if (i + 1 < args.length) {
                 opt.put(k, args[++i]);
@@ -421,7 +442,7 @@ public class AppKit {
             <script>
             (function(){
               var SALT='%SALT%', IV='%IV%', ITER=%ITER%, DATA='%DATA%';
-              var STORE='appKey:'+SALT;
+              var STORE='appKey:'+SALT+'%STORE_SUFFIX%';
               function b64(s){ var b=atob(s), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i); return a; }
               function toB64(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]); return btoa(s); }
               function decryptWith(raw){

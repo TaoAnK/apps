@@ -23,6 +23,8 @@ tools/publish.sh <app名稱> <HTML檔或資料夾> [--encrypt] [--title "名稱"
 - 加密只支援單一 HTML 檔（CSS / JS 請內嵌）。多檔 App 可以傳資料夾，但不會加密。
 - 所有加密 App 共用一組密碼：`~/.config/mobile-apps/password`。
   salt 在 `~/.config/mobile-apps/salt`，不要刪，刪掉的話所有裝置都要重新輸入密碼。
+- 要給別人看的 App 可以用專屬密碼：建立 `~/.config/mobile-apps/passwords/<app名稱>`（一行密碼，至少 12 字元），
+  發佈時加 `--own-password`。知道這組密碼的人打不開其他用共用密碼的 App；「記住我」也分開存，互不影響。
 - 下架 App：刪掉該資料夾後執行 `java tools/AppKit.java --root .` 重建首頁，再 commit / push。
 
 ## 手機上使用

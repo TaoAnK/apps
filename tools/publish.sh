@@ -11,6 +11,8 @@
 #
 # 選項：
 #   --encrypt          加密（只支援單一 HTML 檔），打開時要輸入密碼
+#   --own-password     搭配 --encrypt：改用這個 App 專屬的密碼
+#                      ~/.config/mobile-apps/passwords/<app名稱>（檔案不存在就中止）
 #   --title "名稱"     主畫面上顯示的名稱（預設 = app名稱）
 #   --color "#1f3a5f"  圖示底色與主題色
 #   --icon 圖片.png    自訂圖示（建議正方形 512x512），不給就用「底色 + 標題第一個字」
@@ -36,6 +38,7 @@ PUSH=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --encrypt) ARGS+=(--encrypt); shift ;;
+    --own-password) ARGS+=(--own-password); shift ;;
     --title|--color|--icon)
       [ $# -ge 2 ] || { echo "錯誤：$1 缺少值" >&2; exit 1; }
       ARGS+=("$1" "$2"); shift 2 ;;
