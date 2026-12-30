@@ -1,0 +1,11 @@
+# 不要上傳到 Cloudflare 網站的檔案（語法同 .gitignore）
+.git
+.gitignore
+.assetsignore
+.nojekyll
+.DS_Store
+wrangler.jsonc
+README.md
+tools/
+node_modules/
+.wrangler/
