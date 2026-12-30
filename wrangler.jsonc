@@ -1,5 +1,5 @@
 // Cloudflare Workers（靜態網站）設定：每次 push 到 main，Cloudflare 會自動部署。
-// 網址：https://taoank-apps.duann17.workers.dev/
+// 網址：https://taoank-apps.dan-tw.workers.dev/
 {
   "name": "taoank-apps",
   "compatibility_date": "2025-12-01",

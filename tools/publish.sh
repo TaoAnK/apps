@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================
-# 發佈一個手機 App 到 https://taoank-apps.duann17.workers.dev/<app名稱>/
+# 發佈一個手機 App 到 https://taoank-apps.dan-tw.workers.dev/<app名稱>/
 #（備用：https://taoank.github.io/apps/<app名稱>/）
 #
 # 用法：
@@ -62,4 +62,4 @@ if git diff --cached --quiet; then
 fi
 git commit -q -m "publish $APP $(date '+%Y-%m-%d %H:%M')"
 git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=30 push -q origin main
-echo "已上傳：https://taoank-apps.duann17.workers.dev/$APP/（Cloudflare 約 1 分鐘後更新）"
+echo "已上傳：https://taoank-apps.dan-tw.workers.dev/$APP/（Cloudflare 約 1 分鐘後更新）"

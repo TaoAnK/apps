@@ -1,12 +1,12 @@
 # 我的手機 App
 
-網址（主要，Cloudflare）：https://taoank-apps.duann17.workers.dev/
+網址（主要，Cloudflare）：https://taoank-apps.dan-tw.workers.dev/
 備用（GitHub Pages）：https://taoank.github.io/apps/
 
 push 到 `main` 後兩邊都會自動更新：Cloudflare 依 `wrangler.jsonc` 部署（約 1 分鐘，`.assetsignore`
 列出不上傳的檔案）；GitHub Pages 有時會排隊很久，所以只當備用。
 
-每個子資料夾是一個 App（例如 `stock/` → https://taoank-apps.duann17.workers.dev/stock/），
+每個子資料夾是一個 App（例如 `stock/` → https://taoank-apps.dan-tw.workers.dev/stock/），
 首頁 `index.html` 是自動產生的 App 清單。
 
 ## 發佈 / 更新一個 App
