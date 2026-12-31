@@ -23,6 +23,8 @@
 #   tools/publish.sh todo ~/projects/todo-app --title 待辦
 #
 # 加密密碼：~/.config/mobile-apps/password（或環境變數 MOBILE_APPS_PASSWORD）
+# 雲端（GitHub Actions）改用環境變數：MOBILE_APPS_PASSWORD、MOBILE_APPS_SALT、
+#   MOBILE_APPS_PASSWORD_<APP>（專屬密碼，例如 stock-yvonne → MOBILE_APPS_PASSWORD_STOCK_YVONNE）
 # =============================================================
 set -euo pipefail
 
@@ -52,6 +54,11 @@ if [ -z "${JAVA_HOME:-}" ]; then
   JAVA_HOME="$(/usr/libexec/java_home -v 21+ 2>/dev/null || /usr/libexec/java_home 2>/dev/null || true)"
 fi
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+
+# 雲端排程也會推到這個 repo，先拉最新版本，避免 push 被拒絕
+if [ "$PUSH" -eq 1 ]; then
+  git -C "$ROOT" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=30 pull -q --rebase --autostash origin main
+fi
 
 "$JAVA" "$ROOT/tools/AppKit.java" "${ARGS[@]}"
 

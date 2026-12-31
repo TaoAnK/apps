@@ -36,7 +36,10 @@ import java.util.stream.Stream;
  *
  * <p>加密：AES-256-GCM，金鑰由密碼經 PBKDF2-SHA256（600,000 次）推導。密碼放在
  * {@code ~/.config/mobile-apps/password}（或環境變數 MOBILE_APPS_PASSWORD），
- * salt 固定存在 {@code ~/.config/mobile-apps/salt}，所有 App 共用，瀏覽器「記住我」才能沿用。</p>
+ * salt 固定存在 {@code ~/.config/mobile-apps/salt}（或環境變數 MOBILE_APPS_SALT），所有 App 共用，
+ * 瀏覽器「記住我」才能沿用。App 專屬密碼放在 {@code ~/.config/mobile-apps/passwords/<app>}
+ *（或環境變數 MOBILE_APPS_PASSWORD_<APP>，例如 stock-yvonne → MOBILE_APPS_PASSWORD_STOCK_YVONNE）。
+ * 環境變數是給雲端（GitHub Actions）用的。</p>
  */
 public class AppKit {
 
@@ -75,6 +78,8 @@ public class AppKit {
             fail("顏色格式要像 #1f3a5f：" + color);
         }
         Path dest = root.resolve(app);
+        Path customIcon = opt.containsKey("icon") ? Paths.get(opt.get("icon")) : null;
+        Map<String, byte[]> keptIcons = customIcon == null ? reusableIcons(dest, title, color) : null;
 
         if (Files.isDirectory(src)) {
             if (encrypt) {
@@ -101,8 +106,13 @@ public class AppKit {
                     StandardCharsets.UTF_8);
         }
 
-        Path customIcon = opt.containsKey("icon") ? Paths.get(opt.get("icon")) : null;
-        writeIcons(dest, title, color, customIcon);
+        if (keptIcons != null) {
+            for (Map.Entry<String, byte[]> icon : keptIcons.entrySet()) {
+                Files.write(dest.resolve(icon.getKey()), icon.getValue());
+            }
+        } else {
+            writeIcons(dest, title, color, customIcon);
+        }
         Files.writeString(dest.resolve("manifest.webmanifest"), manifest(title, color), StandardCharsets.UTF_8);
         Files.writeString(dest.resolve("app.json"),
                 "{\"title\":" + json(title) + ",\"color\":" + json(color) + ",\"encrypted\":" + encrypt + "}\n",
@@ -115,14 +125,18 @@ public class AppKit {
     private static String lockedPage(String html, String app, boolean requireOwnPassword,
                                      String title, String color) throws Exception {
         Path appPasswordFile = CONFIG_DIR.resolve("passwords").resolve(app);
-        boolean ownPassword = Files.isRegularFile(appPasswordFile);
+        String appPasswordEnv = "MOBILE_APPS_PASSWORD_" + app.toUpperCase().replace('-', '_');
+        String envPassword = System.getenv(appPasswordEnv);
+        boolean fromEnv = envPassword != null && !envPassword.isBlank();
+        boolean ownPassword = fromEnv || Files.isRegularFile(appPasswordFile);
         if (requireOwnPassword && !ownPassword) {
-            fail("指定了 --own-password，但找不到 " + appPasswordFile + "（請建立並只放一行密碼，至少 "
-                    + MIN_PASSWORD_LENGTH + " 個字元）");
+            fail("指定了 --own-password，但找不到 " + appPasswordFile + " 或環境變數 " + appPasswordEnv
+                    + "（請建立並只放一行密碼，至少 " + MIN_PASSWORD_LENGTH + " 個字元）");
         }
-        char[] password = ownPassword ? readPassword(appPasswordFile) : loadPassword();
+        char[] password = fromEnv ? checkLength(envPassword.strip())
+                : ownPassword ? readPassword(appPasswordFile) : loadPassword();
         if (ownPassword) {
-            System.out.println("使用這個 App 專屬的密碼：" + appPasswordFile);
+            System.out.println("使用這個 App 專屬的密碼：" + (fromEnv ? appPasswordEnv : appPasswordFile));
         }
         byte[] salt = loadOrCreateSalt();
         byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
@@ -170,6 +184,10 @@ public class AppKit {
     }
 
     private static byte[] loadOrCreateSalt() throws IOException {
+        String envSalt = System.getenv("MOBILE_APPS_SALT");
+        if (envSalt != null && !envSalt.isBlank()) {
+            return Base64.getDecoder().decode(envSalt.strip());
+        }
         Path file = CONFIG_DIR.resolve("salt");
         if (Files.isRegularFile(file)) {
             return Base64.getDecoder().decode(Files.readString(file, StandardCharsets.UTF_8).strip());
@@ -221,6 +239,30 @@ public class AppKit {
              + "    { \"src\": \"icon-512.png\", \"sizes\": \"512x512\", \"type\": \"image/png\" }\n"
              + "  ]\n"
              + "}\n";
+    }
+
+    /**
+     * 標題、顏色都沒變時沿用舊圖示：避免每次發佈都產生新的 PNG，
+     * 也避免在沒有中文字型的機器（例如 GitHub Actions 的 Linux）畫出亂碼圖示。
+     */
+    private static Map<String, byte[]> reusableIcons(Path dest, String title, String color) throws IOException {
+        Path meta = dest.resolve("app.json");
+        if (!Files.isRegularFile(meta)) {
+            return null;
+        }
+        String existing = Files.readString(meta, StandardCharsets.UTF_8);
+        if (!existing.contains("\"title\":" + json(title)) || !existing.contains("\"color\":" + json(color))) {
+            return null;
+        }
+        Map<String, byte[]> icons = new java.util.LinkedHashMap<>();
+        for (String name : List.of("apple-touch-icon.png", "icon-192.png", "icon-512.png")) {
+            Path file = dest.resolve(name);
+            if (!Files.isRegularFile(file)) {
+                return null;
+            }
+            icons.put(name, Files.readAllBytes(file));
+        }
+        return icons;
     }
 
     /** 有指定圖片就縮放使用；否則畫「底色 + 標題第一個字」的預設圖示（iOS 會自動裁成圓角） */
