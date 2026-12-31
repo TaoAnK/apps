@@ -152,6 +152,7 @@ public class AppKit {
                 .replace("%TITLE%", escapeHtml(title))
                 .replace("%APP_META%", appMeta(title, color))
                 .replace("%COLOR%", color)
+                .replace("%AUTO_RELOAD%", AUTO_RELOAD_JS)
                 // 專屬密碼的 App 另存一把「記住我」的金鑰，才不會蓋掉共用密碼的那把
                 .replace("%STORE_SUFFIX%", ownPassword ? ":" + app : "")
                 .replace("%SALT%", b64.encodeToString(salt))
@@ -214,15 +215,24 @@ public class AppKit {
     }
 
     /** 未加密的 HTML：若還沒有 manifest 連結，就把主畫面設定插進 &lt;head&gt; */
+    /**
+     * iOS 主畫面 App 切到背景再回來時只會恢復畫面、不會重新載入，會一直顯示舊資料。
+     * 離開超過 5 分鐘再回來就自動重新載入（加密頁有「記住我」時會自動解鎖，不用再輸入密碼）。
+     */
+    private static final String AUTO_RELOAD_JS =
+            "function watchResume(){ var away=0; document.addEventListener('visibilitychange', function(){"
+            + " if(document.hidden){ away=Date.now(); } else if(away && Date.now()-away>5*60*1000){ location.reload(); } }); }";
+
     private static String injectAppMeta(String html, String title, String color) {
         if (html.contains("rel=\"manifest\"")) {
             return html;
         }
+        String meta = appMeta(title, color) + "<script>" + AUTO_RELOAD_JS + " watchResume();</script>\n";
         Matcher m = Pattern.compile("<head[^>]*>", Pattern.CASE_INSENSITIVE).matcher(html);
         if (!m.find()) {
-            return appMeta(title, color) + html;
+            return meta + html;
         }
-        return html.substring(0, m.end()) + "\n" + appMeta(title, color) + html.substring(m.end());
+        return html.substring(0, m.end()) + "\n" + meta + html.substring(m.end());
     }
 
     private static String manifest(String title, String color) {
@@ -492,7 +502,9 @@ public class AppKit {
                   .then(function(k){ return crypto.subtle.decrypt({name:'AES-GCM', iv:b64(IV)}, k, b64(DATA)); })
                   .then(function(p){ return new TextDecoder().decode(p); });
               }
-              function show(html){ document.open(); document.write(html); document.close(); }
+              %AUTO_RELOAD%
+              // document.open() 會清掉舊的事件監聽，所以寫入報表後再掛一次
+              function show(html){ document.open(); document.write(html); document.close(); watchResume(); }
               function derive(pw){
                 return crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits'])
                   .then(function(k){ return crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:b64(SALT), iterations:ITER}, k, 256); });
